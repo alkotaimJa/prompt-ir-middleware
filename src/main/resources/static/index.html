@@ -79,13 +79,28 @@
       </div>
     </section>
 
+    <!-- Fixed (seeded) question that every participant answers -->
+    <section id="view-seeded" class="narrow hidden">
+      <div class="panel">
+        <p class="small muted" id="seeded-position" style="margin-bottom:.25rem"></p>
+        <h2>Everyone answers this question</h2>
+        <p class="muted">To compare results fairly, all participants rate the answers to a few fixed questions in
+          addition to their own. You don't need to type anything.</p>
+        <p class="small muted" id="seeded-category" style="margin-bottom:.4rem"></p>
+        <blockquote class="seeded-prompt" id="seeded-prompt"></blockquote>
+        <div class="error" id="seeded-error" role="alert"></div>
+        <div class="actions"><button class="btn" id="seeded-go">Get answers</button></div>
+      </div>
+    </section>
+
     <!-- Step 3 (optional): clarifying context -->
     <section id="view-context" class="narrow hidden">
       <div class="panel">
         <h2>Add some context</h2>
-        <p class="muted">Pick the statement that best describes your situation. All answers will take it into account.
-          If none fits, choose the last option.</p>
+        <p class="muted" id="context-intro">Pick the statement that best describes your situation. All answers will take
+          it into account. If none fits, choose the last option.</p>
         <blockquote class="small muted" id="context-question" style="margin:0 0 1rem"></blockquote>
+        <p class="notice hidden" id="context-instruction"></p>
         <form id="context-form" novalidate>
           <div id="context-options" class="context-options" role="radiogroup" aria-label="Context"></div>
           <div class="error" id="context-error" role="alert"></div>
@@ -144,7 +159,7 @@
         <h2>Votes saved. Thank you!</h2>
         <p class="muted" id="done-text" style="margin-inline:auto"></p>
         <div class="actions" style="justify-content:center">
-          <button class="btn" id="again">Ask another question</button>
+          <button class="btn" id="again">Next question</button>
         </div>
       </div>
     </section>

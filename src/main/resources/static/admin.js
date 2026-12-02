@@ -51,6 +51,17 @@
     Object.entries(s.byTaskCategory).forEach(([c, v]) => { rows += prefRows(c, v); });
     $("cat-table").innerHTML = PREF_HEAD + "<tbody>" + (rows || '<tr><td colspan="10">No votes yet.</td></tr>') + "</tbody>";
 
+    const fill = (id, map, names) => {
+      let r = "";
+      Object.entries(map || {}).forEach(([k, v]) => { r += prefRows(names ? (NAMES[k] || k) : k, v); });
+      $(id).innerHTML = PREF_HEAD + "<tbody>" + (r || '<tr><td colspan="10">No votes yet.</td></tr>') + "</tbody>";
+    };
+    fill("set-table", s.bySet, false);
+    fill("seeded-cat-table", s.seededByCategory, false);
+    fill("seeded-prov-table", s.seededByProvider, true);
+    fill("own-cat-table", s.ownByCategory, false);
+    fill("own-prov-table", s.ownByProvider, true);
+
     rows = "";
     Object.entries(s.byContext || {}).forEach(([c, v]) => { rows += prefRows(c, v); });
     $("ctx-table").innerHTML = PREF_HEAD + "<tbody>" + (rows || '<tr><td colspan="10">No votes yet.</td></tr>') + "</tbody>";

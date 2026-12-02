@@ -14,6 +14,13 @@ public interface TrialRepository extends JpaRepository<Trial, UUID> {
 
     long countByParticipantIdAndUsableTrue(UUID participantId);
 
+    /** Own (non-seeded) usable questions: these count against the per-participant limit. */
+    long countByParticipantIdAndUsableTrueAndSeededPromptIdIsNull(UUID participantId);
+
+    @Query("select distinct t.seededPromptId from Trial t where t.participant.id = :pid "
+            + "and t.seededPromptId is not null and t.evaluatedAt is not null")
+    List<String> findEvaluatedSeededIds(@org.springframework.data.repository.query.Param("pid") UUID participantId);
+
     long countByParticipantIdAndEvaluatedAtIsNotNull(UUID participantId);
 
     long countByEvaluatedAtIsNotNull();
