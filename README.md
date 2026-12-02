@@ -110,6 +110,7 @@ The repository now contains a complete, deployable experiment platform:
 GET  /api/study                       study settings
 POST /api/participants                {consent, background?, llmFamiliarity?, accessCode?}
 GET  /api/participants/{id}           progress
+GET  /api/participants/{id}/next      next task: fixed prompt, own question, or done
 POST /api/trials/context-options      {participantId, taskCategory, prompt}  → {contextToken, options}
 POST /api/trials                      {participantId, taskCategory, prompt, contextToken?, selectedContextIndex?}  → blinded responses
 POST /api/trials/{id}/evaluation      {participantId, votes:[{slot, choice, reason}], bestSlot, bestReason}
@@ -119,6 +120,10 @@ GET  /api/admin/export/responses.csv  header X-Admin-Token
 ```
 
 The original middleware endpoints (`POST /chat`, `POST /api/chat/multi`, `POST /api/chat/gemini`) are unchanged.
+
+### Fixed (seeded) prompts
+
+Besides their own questions, every participant answers 5 fixed prompts, one per task category (`src/main/resources/seeded-prompts.json`). They are interleaved with the participant's own questions (fixed, own, fixed, own, ...) in a per-participant random order, and do not count towards the own-question limit. Each fixed prompt has a fixed list of context options with one designated option that participants are asked to keep (the server enforces it), so every participant gives the pipeline the same input. Answers are generated fresh for each participant. The dashboard and CSV export (`trial_set`, `seeded_prompt_id`) report the two sets separately.
 
 ### Fault tolerance
 
@@ -159,6 +164,7 @@ Notes: free web services sleep after inactivity (the first visit then takes abou
 | `EXPERIMENT_MOCK_LLM` | false | deterministic mock answers |
 | `EXPERIMENT_MOCK_FAIL_PROVIDERS` | – | mock mode: providers that fail with a simulated HTTP 500 |
 | `EXPERIMENT_CONTEXT_STEP` | true | offer clarifying context options |
+| `EXPERIMENT_SEEDED` | true | include the fixed (seeded) prompts |
 | `EXPERIMENT_CONTEXT_PROVIDERS` | gemini,openai,claude | order of providers used to generate context options |
 | `PIPELINE_DISABLED_LAYERS` | – | content layers to switch off (ablation) |
 | `LLM_MAX_ATTEMPTS` | 2 | attempts per provider call before it is marked failed |

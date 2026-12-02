@@ -43,6 +43,9 @@ public class ContextOptionsService {
 
     public static final String RULE_BASED = "rule-based";
 
+    /** Generator label for the fixed option lists of seeded prompts. */
+    public static final String SEEDED = "seeded";
+
     static final List<String> FALLBACK_OPTIONS = List.of(
             "I am new to this topic and need the basics first.",
             "I work in software and want practical, real-world guidance.",
@@ -101,6 +104,14 @@ public class ContextOptionsService {
         Offer offer = new Offer(participantId, prompt, List.copyOf(options), generator, Instant.now());
         offers.put(token, offer);
         return Map.entry(token, offer);
+    }
+
+    /** Stores a fixed option list (seeded prompts) without calling any model. */
+    public String offerFixed(UUID participantId, String prompt, List<String> options) {
+        evictExpired();
+        String token = Long.toHexString(random.nextLong()) + Long.toHexString(random.nextLong());
+        offers.put(token, new Offer(participantId, prompt, List.copyOf(options), SEEDED, Instant.now()));
+        return token;
     }
 
     /** Retrieves (and consumes) an offer, or empty if unknown/expired. */

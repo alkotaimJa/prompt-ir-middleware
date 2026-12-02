@@ -201,3 +201,9 @@ section.block { margin-bottom: 2rem; }
 .context-options input:focus-visible + label { outline: 3px solid #2d7ff9; outline-offset: 2px; }
 .context-options input:checked + label { border-color: var(--a); background: var(--a-soft); box-shadow: inset 3px 0 0 var(--a); }
 .context-options .none { color: var(--muted); }
+
+.seeded-prompt {
+  margin: 0; padding: 1rem 1.1rem; background: #fff; border: 1px solid var(--line);
+  border-left: 3px solid var(--a); border-radius: var(--radius-sm); font-size: 1.05rem;
+}
+.context-options input:disabled + label { opacity: 0.5; cursor: not-allowed; }

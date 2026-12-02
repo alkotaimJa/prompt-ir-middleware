@@ -27,7 +27,9 @@ public final class Dtos {
             @Size(max = 100) String accessCode) {
     }
 
-    public record ParticipantView(UUID participantId, long trialsStarted, long trialsEvaluated, int maxTrials) {
+    /** trialsStarted/maxTrials count the participant's own questions; seeded prompts are tracked separately. */
+    public record ParticipantView(UUID participantId, long trialsStarted, long trialsEvaluated, int maxTrials,
+                                  int seededDone, int seededTotal) {
     }
 
     // ── Trials ──────────────────────────────────────────────────────────────
@@ -35,21 +37,35 @@ public final class Dtos {
     public record ContextOptionsRequest(
             @NotNull UUID participantId,
             @Size(max = 60) String taskCategory,
-            @NotBlank String prompt) {
+            /** Ignored for seeded prompts (the fixed prompt text is used). */
+            @Size(max = 4000) String prompt,
+            /** Id of a fixed prompt, e.g. "S2"; null for the participant's own question. */
+            @Size(max = 20) String seededPromptId) {
+    }
+
+    /** One fixed prompt as shown to the participant. */
+    public record SeededTask(String id, String category, String prompt, int position, int total) {
+    }
+
+    /** What the participant should do next: a fixed prompt, their own question, or nothing (finished). */
+    public record NextTaskView(String kind, SeededTask seeded, ParticipantView progress) {
     }
 
     /** Clarifying context options; the token identifies them when the trial is started. */
-    public record ContextOptionsView(String contextToken, List<String> options) {
+    /** requiredIndex: for a fixed prompt, the option every participant is instructed to select; else null. */
+    public record ContextOptionsView(String contextToken, List<String> options, Integer requiredIndex) {
     }
 
     public record StartTrialRequest(
             @NotNull UUID participantId,
             @Size(max = 60) String taskCategory,
-            @NotBlank String prompt,
+            @Size(max = 4000) String prompt,
             /** Token from /api/trials/context-options; null when the step was skipped or disabled. */
             @Size(max = 64) String contextToken,
             /** Index of the selected option; null or negative = "none of these". */
-            Integer selectedContextIndex) {
+            Integer selectedContextIndex,
+            /** Id of a fixed prompt; null for the participant's own question. */
+            @Size(max = 20) String seededPromptId) {
     }
 
     /** One blinded response as shown to the participant. */
@@ -61,7 +77,7 @@ public final class Dtos {
     }
 
     public record TrialView(UUID trialId, String prompt, String selectedContext, List<ModelPair> models,
-                            boolean anyVotable, long trialsRemaining) {
+                            boolean anyVotable, long trialsRemaining, boolean seeded) {
     }
 
     public record VoteRequest(@Min(1) int slot, @NotNull VoteChoice choice, @Size(max = 5000) String reason) {

@@ -60,6 +60,7 @@ public class ExperimentService {
     private final ObjectMapper json;
     private final RateLimiter rateLimiter;
     private final ContextOptionsService contextOptions;
+    private final SeededPromptCatalog seededPrompts;
     private final Random random = new SecureRandom();
 
     public ExperimentService(PromptPipeline pipeline,
@@ -70,7 +71,8 @@ public class ExperimentService {
                              @Qualifier("llmTaskExecutor") Executor executor,
                              ObjectMapper json,
                              RateLimiter rateLimiter,
-                             ContextOptionsService contextOptions) {
+                             ContextOptionsService contextOptions,
+                             SeededPromptCatalog seededPrompts) {
         this.pipeline = pipeline;
         this.llm = llm;
         this.participants = participants;
@@ -80,6 +82,7 @@ public class ExperimentService {
         this.json = json;
         this.rateLimiter = rateLimiter;
         this.contextOptions = contextOptions;
+        this.seededPrompts = seededPrompts;
     }
 
     // ── Study info & participants ───────────────────────────────────────────
@@ -100,20 +103,50 @@ public class ExperimentService {
         }
         Participant p = participants.save(new Participant(
                 trimToNull(req.alias()), trimToNull(req.background()), req.llmFamiliarity(), true));
-        return new ParticipantView(p.getId(), 0, 0, props.getMaxTrialsPerParticipant());
+        return new ParticipantView(p.getId(), 0, 0, props.getMaxTrialsPerParticipant(), 0, seededPrompts.all().size());
     }
 
     @Transactional(readOnly = true)
     public ParticipantView participant(UUID id) {
         Participant p = participants.findById(id)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Unknown participant."));
-        return new ParticipantView(p.getId(),
-                trials.countByParticipantIdAndUsableTrue(id),
-                trials.countByParticipantIdAndEvaluatedAtIsNotNull(id),
-                props.getMaxTrialsPerParticipant());
+        return progress(p.getId());
     }
 
-    // ── Trials ──────────────────────────────────────────────────────────────
+    private ParticipantView progress(UUID id) {
+        return new ParticipantView(id,
+                trials.countByParticipantIdAndUsableTrueAndSeededPromptIdIsNull(id),
+                trials.countByParticipantIdAndEvaluatedAtIsNotNull(id),
+                props.getMaxTrialsPerParticipant(),
+                trials.findEvaluatedSeededIds(id).size(),
+                seededPrompts.all().size());
+    }
+
+    /**
+     * Decides the participant's next task. Fixed prompts are interleaved with the
+     * participant's own questions (fixed, own, fixed, own, ...) in a per-participant
+     * random order, so both sets are collected even if someone stops early and
+     * fatigue does not always fall on the same prompt. Fixed prompts do not count
+     * against the own-question limit.
+     */
+    @Transactional(readOnly = true)
+    public NextTaskView next(UUID id) {
+        participants.findById(id).orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Unknown participant."));
+        ParticipantView pv = progress(id);
+        Set<String> done = new HashSet<>(trials.findEvaluatedSeededIds(id));
+        List<SeededPromptCatalog.SeededPrompt> order = seededPrompts.orderFor(id);
+        SeededPromptCatalog.SeededPrompt nextSeeded = order.stream().filter(s -> !done.contains(s.id())).findFirst().orElse(null);
+        boolean ownAvailable = pv.trialsStarted() < pv.maxTrials();
+        if (nextSeeded != null && (done.size() <= pv.trialsStarted() || !ownAvailable)) {
+            int position = done.size() + 1;
+            return new NextTaskView("seeded", new SeededTask(nextSeeded.id(), nextSeeded.category(), nextSeeded.prompt(),
+                    position, order.size()), pv);
+        }
+        if (ownAvailable) {
+            return new NextTaskView("own", null, pv);
+        }
+        return new NextTaskView("done", null, pv);
+    }
 
     // ── Clarifying context (optional step before a trial) ──────────────────
 
@@ -121,31 +154,52 @@ public class ExperimentService {
         if (!props.isContextStepEnabled()) {
             throw new ApiException(HttpStatus.NOT_FOUND, "The context step is disabled for this study.");
         }
-        String prompt = validatePrompt(req.prompt());
         Participant participant = participants.findById(req.participantId())
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Unknown participant. Please register again."));
+        if (req.seededPromptId() != null && !req.seededPromptId().isBlank()) {
+            SeededPromptCatalog.SeededPrompt sp = seededPrompts.find(req.seededPromptId())
+                    .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Unknown fixed question."));
+            String token = contextOptions.offerFixed(participant.getId(), sp.prompt(), sp.contextOptions());
+            return new ContextOptionsView(token, sp.contextOptions(), sp.requiredContextIndex());
+        }
+        String prompt = validatePrompt(req.prompt());
         ensureUnderCap(participant);
         if (!rateLimiter.tryAcquire("ctx:" + clientIp)) {
             throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "Too many requests. Please try again later.");
         }
         Map.Entry<String, ContextOptionsService.Offer> offer =
                 contextOptions.offer(participant.getId(), prompt, normaliseCategory(req.taskCategory()));
-        return new ContextOptionsView(offer.getKey(), offer.getValue().options());
+        return new ContextOptionsView(offer.getKey(), offer.getValue().options(), null);
     }
 
     // ── Trials ──────────────────────────────────────────────────────────────
 
     public TrialView startTrial(StartTrialRequest req, String clientIp) {
-        String prompt = validatePrompt(req.prompt());
         Participant participant = participants.findById(req.participantId())
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Unknown participant. Please register again."));
-        long usableSoFar = ensureUnderCap(participant);
+
+        // Fixed (seeded) prompt: text, category and context come from the catalog, never from the client.
+        SeededPromptCatalog.SeededPrompt seeded = null;
+        if (req.seededPromptId() != null && !req.seededPromptId().isBlank()) {
+            seeded = seededPrompts.find(req.seededPromptId())
+                    .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Unknown fixed question."));
+            if (trials.findEvaluatedSeededIds(participant.getId()).contains(seeded.id())) {
+                throw new ApiException(HttpStatus.CONFLICT, "You have already answered this fixed question.");
+            }
+        }
+        String prompt = seeded != null ? seeded.prompt() : validatePrompt(req.prompt());
+        long usableSoFar = seeded != null
+                ? trials.countByParticipantIdAndUsableTrueAndSeededPromptIdIsNull(participant.getId())
+                : ensureUnderCap(participant);
         if (!rateLimiter.tryAcquire(clientIp)) {
             throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "Too many requests. Please try again later.");
         }
 
-        String category = normaliseCategory(req.taskCategory());
+        String category = seeded != null ? seeded.category() : normaliseCategory(req.taskCategory());
         Trial trial = new Trial(participant, category, prompt);
+        if (seeded != null) {
+            trial.setSeededPromptId(seeded.id());
+        }
 
         // 0) Clarifying context: resolved from the server-side offer, applied to BOTH conditions.
         String context = null;
@@ -163,6 +217,16 @@ public class ExperimentService {
                 }
                 context = offer.options().get(idx);
             }
+        }
+        if (seeded != null) {
+            // Every participant gives the pipeline the same input: the designated context.
+            if (trial.getContextOptionsJson() != null && !seeded.requiredContext().equals(context)) {
+                throw new ApiException(HttpStatus.BAD_REQUEST,
+                        "For this fixed question, please select the highlighted context option.");
+            }
+            context = seeded.requiredContext();
+            trial.setContextOptionsJson(toJson(seeded.contextOptions()));
+            trial.setContextGenerator(ContextOptionsService.SEEDED);
         }
         trial.setSelectedContext(context);
 
@@ -211,7 +275,7 @@ public class ExperimentService {
         boolean anyVotable = providers.stream().anyMatch(p -> votable(trial, p));
         trial.setUsable(anyVotable);
         trials.save(trial);
-        return toView(trial, providers, anyVotable ? usableSoFar + 1 : usableSoFar);
+        return toView(trial, providers, anyVotable && seeded == null ? usableSoFar + 1 : usableSoFar);
     }
 
     private String validatePrompt(String raw) {
@@ -228,7 +292,7 @@ public class ExperimentService {
 
     /** Returns the number of usable trials so far; throws when the participant reached the cap. */
     private long ensureUnderCap(Participant participant) {
-        long usable = trials.countByParticipantIdAndUsableTrue(participant.getId());
+        long usable = trials.countByParticipantIdAndUsableTrueAndSeededPromptIdIsNull(participant.getId());
         if (usable >= props.getMaxTrialsPerParticipant()) {
             throw new ApiException(HttpStatus.TOO_MANY_REQUESTS,
                     "You have reached the maximum number of prompts for this study. Thank you!");
@@ -277,7 +341,7 @@ public class ExperimentService {
         }
         long remaining = Math.max(0, props.getMaxTrialsPerParticipant() - usableSoFar);
         return new TrialView(trial.getId(), trial.getRawPrompt(), trial.getSelectedContext(), pairs,
-                trial.isUsable(), remaining);
+                trial.isUsable(), remaining, trial.isSeeded());
     }
 
     private static BlindResponse blind(LlmResponse r) {
@@ -355,7 +419,7 @@ public class ExperimentService {
         trials.save(trial);
 
         UUID pid = trial.getParticipant().getId();
-        long started = trials.countByParticipantIdAndUsableTrue(pid);
+        long started = trials.countByParticipantIdAndUsableTrueAndSeededPromptIdIsNull(pid);
         long evaluated = trials.countByParticipantIdAndEvaluatedAtIsNotNull(pid);
         return new EvaluationResult(trial.getId(), recorded, evaluated,
                 Math.max(0, props.getMaxTrialsPerParticipant() - started));

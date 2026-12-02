@@ -1,0 +1,57 @@
+[
+  {
+    "id": "S1",
+    "category": "Factual QA",
+    "prompt": "What is the difference between REST and SOAP?",
+    "contextOptions": [
+      "I am new to web services and need the basics first.",
+      "I am a software engineer comparing them for a real project.",
+      "I am preparing for an exam and need precise definitions."
+    ],
+    "requiredContextIndex": 2
+  },
+  {
+    "id": "S2",
+    "category": "Analytical explanation",
+    "prompt": "Explain how HTTP status codes work.",
+    "contextOptions": [
+      "I am new to web development.",
+      "I debug APIs at work and want practical detail.",
+      "I need a quick overview for a presentation."
+    ],
+    "requiredContextIndex": 0
+  },
+  {
+    "id": "S3",
+    "category": "Instruction following",
+    "prompt": "List advantages of REST using 5 bullet points.",
+    "contextOptions": [
+      "I am writing slides for a team meeting.",
+      "I am new to APIs.",
+      "I need this for a technical design document."
+    ],
+    "requiredContextIndex": 0
+  },
+  {
+    "id": "S4",
+    "category": "Comparative reasoning",
+    "prompt": "Compare REST and GraphQL scalability.",
+    "contextOptions": [
+      "I am choosing an API style for a mobile app with many users.",
+      "I am new to both and need the basics.",
+      "I need a short answer for a quick decision."
+    ],
+    "requiredContextIndex": 0
+  },
+  {
+    "id": "S5",
+    "category": "Coding",
+    "prompt": "Write a Java method that checks whether a string is a palindrome.",
+    "contextOptions": [
+      "I am a beginner learning Java.",
+      "I need production-quality code with input validation.",
+      "I want to understand the algorithm, not just the code."
+    ],
+    "requiredContextIndex": 1
+  }
+]

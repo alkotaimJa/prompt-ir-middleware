@@ -66,6 +66,10 @@ public class Trial {
     @Column(length = 1_000)
     private String selectedContext;
 
+    /** Id of the fixed (seeded) prompt, e.g. "S3"; null for the participant's own question. */
+    @Column(length = 20)
+    private String seededPromptId;
+
     /** False when no provider produced a comparable pair (e.g. all calls failed). */
     @Column(nullable = false)
     private boolean usable = true;
@@ -137,6 +141,9 @@ public class Trial {
     public void setContextGenerator(String contextGenerator) { this.contextGenerator = contextGenerator; }
     public String getSelectedContext() { return selectedContext; }
     public void setSelectedContext(String selectedContext) { this.selectedContext = selectedContext; }
+    public String getSeededPromptId() { return seededPromptId; }
+    public void setSeededPromptId(String seededPromptId) { this.seededPromptId = seededPromptId; }
+    public boolean isSeeded() { return seededPromptId != null; }
     public boolean isUsable() { return usable; }
     public void setUsable(boolean usable) { this.usable = usable; }
     public String getProviderDisplayOrder() { return providerDisplayOrder; }

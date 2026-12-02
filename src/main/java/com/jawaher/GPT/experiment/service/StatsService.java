@@ -57,6 +57,11 @@ public class StatsService {
                             Map<String, PreferenceStats> byProvider,
                             Map<String, PreferenceStats> byTaskCategory,
                             Map<String, PreferenceStats> byContext,
+                            Map<String, PreferenceStats> bySet,
+                            Map<String, PreferenceStats> seededByProvider,
+                            Map<String, PreferenceStats> seededByCategory,
+                            Map<String, PreferenceStats> ownByProvider,
+                            Map<String, PreferenceStats> ownByCategory,
                             Map<String, Long> bestModelCounts,
                             List<CallStats> calls,
                             List<ReasonView> recentReasons) {
@@ -74,6 +79,15 @@ public class StatsService {
                 v -> v.getTrial().getSelectedContext() != null ? "With selected context"
                         : v.getTrial().getContextOptionsJson() != null ? "Context offered, skipped"
                         : "No context step");
+
+        // Fixed (seeded) prompts and participants' own questions are reported separately.
+        List<Vote> seededVotes = all.stream().filter(v -> v.getTrial().isSeeded()).toList();
+        List<Vote> ownVotes = all.stream().filter(v -> !v.getTrial().isSeeded()).toList();
+        Map<String, PreferenceStats> bySet = new LinkedHashMap<>();
+        bySet.put("Fixed prompts", summarise(seededVotes));
+        bySet.put("Own questions", summarise(ownVotes));
+        Function<Vote, String> category = v -> Optional.ofNullable(v.getTrial().getTaskCategory()).orElse("Other");
+        Function<Vote, String> seededKey = v -> v.getTrial().getSeededPromptId() + " \u00b7 " + category.apply(v);
 
         Map<String, Long> best = trials.findAllWithParticipant().stream()
                 .filter(Trial::isEvaluated)
@@ -102,7 +116,10 @@ public class StatsService {
                 .toList();
 
         return new StatsView(participants.count(), trials.count(), trials.countByEvaluatedAtIsNotNull(),
-                all.size(), summarise(all), byProvider, byCategory, byContext, best, calls, reasons);
+                all.size(), summarise(all), byProvider, byCategory, byContext, bySet,
+                group(seededVotes, Vote::getProvider), group(seededVotes, seededKey),
+                group(ownVotes, Vote::getProvider), group(ownVotes, category),
+                best, calls, reasons);
     }
 
     private static Map<String, PreferenceStats> group(List<Vote> all, Function<Vote, String> key) {

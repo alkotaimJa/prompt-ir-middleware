@@ -27,7 +27,8 @@
   let participantId = store.get("participantId");
   let category = null;
   let trial = null;
-  let pending = null; // { text, contextToken, options }
+  let pending = null; // { text, contextToken, options, requiredIndex, seededPromptId }
+  let seededTask = null;
 
   function show(view) {
     document.querySelectorAll("main > section").forEach(s => s.classList.add("hidden"));
@@ -51,11 +52,58 @@
     return data;
   }
 
-  function setProgress(evaluated, max) {
+  function setProgress(pv) {
     const p = $("progress");
-    p.innerHTML = "<strong>" + evaluated + "</strong> of up to " + max + " questions rated";
+    let html = "";
+    if (pv.seededTotal > 0) {
+      html += "Fixed questions <strong>" + pv.seededDone + "</strong> of " + pv.seededTotal + " &nbsp;|&nbsp; ";
+    }
+    html += "Your questions <strong>" + pv.trialsStarted + "</strong> of up to " + pv.maxTrials;
+    p.innerHTML = html;
     p.classList.remove("hidden");
   }
+
+  // Asks the server what comes next: a fixed question, the participant's own question, or the end.
+  async function nextTask() {
+    try {
+      const n = await api("GET", "/api/participants/" + participantId + "/next");
+      setProgress(n.progress);
+      if (n.kind === "seeded") { openSeeded(n.seeded); return; }
+      if (n.kind === "own") { seededTask = null; openPrompt(); return; }
+      $("done-text").textContent = "You have answered all the questions in this study. Thank you for taking part!";
+      $("again").classList.add("hidden");
+      show("done");
+    } catch (err) {
+      if (err.status === 404) { store.del("participantId"); participantId = null; show("consent"); return; }
+      $("fatal-text").textContent = err.message;
+      show("error");
+    }
+  }
+
+  function openSeeded(task) {
+    seededTask = task;
+    $("seeded-position").textContent = "Fixed question " + task.position + " of " + task.total;
+    $("seeded-category").textContent = "Task type: " + task.category;
+    $("seeded-prompt").textContent = task.prompt;
+    $("seeded-error").textContent = "";
+    show("seeded");
+  }
+
+  $("seeded-go").addEventListener("click", async () => {
+    pending = { text: seededTask.prompt, contextToken: null, options: [], requiredIndex: null, seededPromptId: seededTask.id };
+    if (!study.contextStepEnabled) { runTrial(-1); return; }
+    loading("Preparing the options", "This takes a moment.");
+    try {
+      const r = await api("POST", "/api/trials/context-options", { participantId, seededPromptId: seededTask.id });
+      pending.contextToken = r.contextToken;
+      pending.options = r.options;
+      pending.requiredIndex = r.requiredIndex;
+      renderContext();
+    } catch (err) {
+      show("seeded");
+      $("seeded-error").textContent = err.message;
+    }
+  });
 
   // ── Consent ─────────────────────────────────────────────
   $("consent-form").addEventListener("submit", async (e) => {
@@ -75,8 +123,8 @@
       });
       participantId = p.participantId;
       store.set("participantId", participantId);
-      setProgress(0, p.maxTrials);
-      openPrompt();
+      setProgress(p);
+      nextTask();
     } catch (err) {
       $("consent-error").textContent = err.message;
     }
@@ -129,7 +177,7 @@
     $("prompt-error").textContent = "";
     if (!category) { $("prompt-error").textContent = "Choose the type of task first."; return; }
     if (!text) { $("prompt-error").textContent = "Type a question to continue."; return; }
-    pending = { text, contextToken: null, options: [] };
+    pending = { text, contextToken: null, options: [], requiredIndex: null, seededPromptId: null };
     if (!study.contextStepEnabled) { runTrial(-1); return; }
     loading("Preparing a few options", "This takes a few seconds.");
     try {
@@ -143,15 +191,33 @@
   });
 
   function renderContext() {
+    const fixed = pending.requiredIndex !== null && pending.requiredIndex !== undefined;
     $("context-question").textContent = pending.text;
     $("context-error").textContent = "";
+    const note = $("context-instruction");
+    $("context-intro").textContent = fixed
+      ? "All answers will take this context into account."
+      : "Pick the statement that best describes your situation. All answers will take it into account. If none fits, choose the last option.";
+    $("context-back").textContent = fixed ? "Back" : "Edit my question";
+    if (fixed) {
+      note.textContent = "This is a fixed question that every participant answers with the same context. " +
+        "Please keep the highlighted option: \u201c" + pending.options[pending.requiredIndex] + "\u201d";
+      note.classList.remove("hidden");
+    } else {
+      note.classList.add("hidden");
+    }
     const wrap = $("context-options");
     wrap.innerHTML = "";
-    const opts = pending.options.map((o, i) => [String(i), o, ""]).concat([["-1", "None of these, just answer my question.", "none"]]);
+    let opts = pending.options.map((o, i) => [String(i), o, ""]);
+    if (!fixed) opts = opts.concat([["-1", "None of these, just answer my question.", "none"]]);
     opts.forEach(([val, label, cls], i) => {
       const id = "ctx-" + i;
       const input = document.createElement("input");
       input.type = "radio"; input.name = "ctx"; input.id = id; input.value = val;
+      if (fixed) {
+        input.checked = Number(val) === pending.requiredIndex;
+        input.disabled = !input.checked;
+      }
       const lab = document.createElement("label");
       lab.htmlFor = id; lab.textContent = label;
       if (cls) lab.className = cls;
@@ -169,23 +235,31 @@
 
   $("context-options").addEventListener("change", () => { $("context-error").textContent = ""; });
 
-  $("context-back").addEventListener("click", () => { show("prompt"); $("prompt").value = pending.text; });
+  $("context-back").addEventListener("click", () => {
+    if (pending.seededPromptId) { show("seeded"); return; }
+    show("prompt"); $("prompt").value = pending.text;
+  });
 
   async function runTrial(selectedIndex) {
     loading("Collecting six answers", "Three models are answering in two ways each. This usually takes 15\u201360 seconds.");
     try {
       trial = await api("POST", "/api/trials", {
         participantId, taskCategory: category, prompt: pending.text,
-        contextToken: pending.contextToken, selectedContextIndex: selectedIndex
+        contextToken: pending.contextToken, selectedContextIndex: selectedIndex,
+        seededPromptId: pending.seededPromptId
       });
       if (!trial.anyVotable) { show("noresult"); return; }
       renderTrial();
     } catch (err) {
+      if (pending.seededPromptId) { show("seeded"); $("seeded-error").textContent = err.message; return; }
       promptError(pending.text, err.message, err.status);
     }
   }
 
-  $("retry").addEventListener("click", () => { show("prompt"); $("prompt").value = pending ? pending.text : ""; });
+  $("retry").addEventListener("click", () => {
+    if (pending && pending.seededPromptId) { show("seeded"); return; }
+    show("prompt"); $("prompt").value = pending ? pending.text : "";
+  });
 
   // ── Compare & vote ──────────────────────────────────────
   function answerCard(resp, side) {
@@ -273,12 +347,14 @@
       const r = await api("POST", "/api/trials/" + trial.trialId + "/evaluation", {
         participantId, votes, bestSlot: Number(best.value), bestReason: $("best-reason").value.trim() || null
       });
-      setProgress(r.trialsEvaluated, r.trialsEvaluated + r.trialsRemaining);
-      $("done-text").textContent = r.trialsRemaining > 0
+      const pv = await api("GET", "/api/participants/" + participantId);
+      setProgress(pv);
+      const more = pv.trialsStarted < pv.maxTrials || pv.seededDone < pv.seededTotal;
+      $("done-text").textContent = more
         ? "You have rated " + r.trialsEvaluated + " question" + (r.trialsEvaluated === 1 ? "" : "s") +
           ". Each extra question makes the results more reliable."
-        : "You have reached the maximum number of questions. Thank you for taking part!";
-      $("again").classList.toggle("hidden", r.trialsRemaining <= 0);
+        : "You have answered all the questions in this study. Thank you for taking part!";
+      $("again").classList.toggle("hidden", !more);
       show("done");
     } catch (ex) {
       $("vote-submit").disabled = false;
@@ -286,7 +362,7 @@
     }
   });
 
-  $("again").addEventListener("click", openPrompt);
+  $("again").addEventListener("click", nextTask);
 
   // ── Boot ────────────────────────────────────────────────
   (async function init() {
@@ -297,15 +373,8 @@
       renderCategories();
       if (participantId) {
         try {
-          const p = await api("GET", "/api/participants/" + participantId);
-          setProgress(p.trialsEvaluated, p.maxTrials);
-          if (p.trialsStarted >= p.maxTrials) {
-            $("done-text").textContent = "You have reached the maximum number of questions. Thank you for taking part!";
-            $("again").classList.add("hidden");
-            show("done");
-          } else {
-            openPrompt();
-          }
+          await api("GET", "/api/participants/" + participantId);
+          await nextTask();
           return;
         } catch (e) {
           store.del("participantId");

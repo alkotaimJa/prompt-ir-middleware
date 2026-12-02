@@ -48,6 +48,12 @@ public class ExperimentProperties {
     /** Timeout for each context-generation call, in seconds. */
     private int contextTimeoutSeconds = 20;
 
+    /** Whether every participant also answers the fixed (seeded) prompts. */
+    private boolean seededEnabled = true;
+
+    /** Location of the seeded prompt list (Spring resource syntax). */
+    private String seededFile = "classpath:seeded-prompts.json";
+
     /** Mock mode only: providers whose calls fail with a simulated HTTP 500 (for demos and tests). */
     private List<String> mockFailProviders = new ArrayList<>();
 
@@ -75,6 +81,10 @@ public class ExperimentProperties {
     public void setContextGeneratorProviders(List<String> v) { this.contextGeneratorProviders = v; }
     public int getContextTimeoutSeconds() { return contextTimeoutSeconds; }
     public void setContextTimeoutSeconds(int contextTimeoutSeconds) { this.contextTimeoutSeconds = contextTimeoutSeconds; }
+    public boolean isSeededEnabled() { return seededEnabled; }
+    public void setSeededEnabled(boolean seededEnabled) { this.seededEnabled = seededEnabled; }
+    public String getSeededFile() { return seededFile; }
+    public void setSeededFile(String seededFile) { this.seededFile = seededFile; }
     public List<String> getMockFailProviders() { return mockFailProviders; }
     public void setMockFailProviders(List<String> mockFailProviders) { this.mockFailProviders = mockFailProviders; }
 }

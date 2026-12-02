@@ -16,6 +16,7 @@ import java.util.UUID;
  * GET  /api/study                      study configuration (task categories, limits)
  * POST /api/participants               register (consent + optional demographics)
  * GET  /api/participants/{id}          progress
+ * GET  /api/participants/{id}/next     next task: a fixed (seeded) prompt, an own question, or done
  * POST /api/trials/context-options     optional: clarifying context options for a question
  * POST /api/trials                     run raw vs transformed on all providers (blinded)
  * POST /api/trials/{id}/evaluation     submit votes + reasons + best model
@@ -45,6 +46,11 @@ public class ExperimentController {
     @GetMapping("/participants/{id}")
     public ParticipantView participant(@PathVariable UUID id) {
         return service.participant(id);
+    }
+
+    @GetMapping("/participants/{id}/next")
+    public NextTaskView next(@PathVariable UUID id) {
+        return service.next(id);
     }
 
     @PostMapping("/trials/context-options")
