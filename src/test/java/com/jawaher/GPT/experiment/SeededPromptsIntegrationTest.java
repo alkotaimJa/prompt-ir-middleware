@@ -85,8 +85,16 @@ class SeededPromptsIntegrationTest {
                 .andExpect(status().isOk());
     }
 
+    private long setTotal(String set) throws Exception {
+        JsonNode stats = body(mvc.perform(get("/api/admin/stats").header("X-Admin-Token", "test-admin")).andExpect(status().isOk()));
+        return stats.get("bySet").get(set).get("total").asLong();
+    }
+
     @Test
     void seededPromptsAreInterleavedFixedAndReportedSeparately() throws Exception {
+        // Tests in this class share one database, so statistics are checked as before/after differences.
+        long fixedBefore = setTotal("Fixed prompts");
+        long ownBefore = setTotal("Own questions");
         String pid = register();
 
         // 1) The first task is a fixed prompt.
@@ -150,10 +158,8 @@ class SeededPromptsIntegrationTest {
         assertThat(t2.get("selectedContext").asText()).isNotBlank();
 
         // 6) Statistics and export report the two sets separately.
-        mvc.perform(get("/api/admin/stats").header("X-Admin-Token", "test-admin"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.bySet['Fixed prompts'].total").value(3))
-                .andExpect(jsonPath("$.bySet['Own questions'].total").value(3));
+        assertThat(setTotal("Fixed prompts") - fixedBefore).isEqualTo(3);
+        assertThat(setTotal("Own questions") - ownBefore).isEqualTo(3);
         String csv = mvc.perform(get("/api/admin/export/votes.csv").header("X-Admin-Token", "test-admin"))
                 .andReturn().getResponse().getContentAsString();
         assertThat(csv).contains("trial_set").contains(",seeded," + sid + ",").contains(",own,,");
