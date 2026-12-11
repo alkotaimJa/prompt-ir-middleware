@@ -36,7 +36,7 @@ public class CsvExportService {
         row(sb, "vote_id", "voted_at", "trial_set", "seeded_prompt_id", "trial_id", "trial_created_at", "participant_id", "participant_background",
                 "participant_llm_familiarity", "task_category", "provider", "model", "raw_prompt",
                 "transformed_system_prompt", "transformed_user_prompt", "raw_response", "transformed_response",
-                "raw_shown_as", "choice", "preference", "reason", "raw_latency_ms", "transformed_latency_ms",
+                "raw_shown_as", "choice", "preference", "reason_tags", "reason", "raw_latency_ms", "transformed_latency_ms",
                 "best_model_overall", "best_model_reason", "raw_response_chars", "transformed_response_chars",
                 "pipeline_version", "context_options", "context_generator", "selected_context", "prompt_ir_json");
         for (Vote v : votes.findAllWithTrial()) {
@@ -49,7 +49,8 @@ public class CsvExportService {
                     t.getRawPrompt(),
                     tr == null ? null : tr.getSystemPrompt(), tr == null ? null : tr.getUserPrompt(),
                     raw == null ? null : raw.getResponseText(), tr == null ? null : tr.getResponseText(),
-                    raw == null ? null : raw.getDisplayLabel(), v.getChoice(), v.getPreference(), v.getReason(),
+                    raw == null ? null : raw.getDisplayLabel(), v.getChoice(), v.getPreference(),
+                    v.getReasonTags() == null ? null : v.getReasonTags().replace(",", ";"), v.getReason(),
                     raw == null ? null : raw.getLatencyMs(), tr == null ? null : tr.getLatencyMs(),
                     t.getBestProvider(), t.getBestProviderReason(),
                     raw == null || raw.getResponseText() == null ? null : raw.getResponseText().length(),

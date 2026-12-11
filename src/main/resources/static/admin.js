@@ -79,10 +79,20 @@
         " s</td><td>" + Math.round(c.avgResponseChars) + " chars</td></tr>").join("") ||
         '<tr><td colspan="6">No calls yet.</td></tr>') + "</tbody>";
 
-    $("reason-table").innerHTML = "<thead><tr><th>When</th><th>Model</th><th>Task</th><th>Preferred</th><th>Reason</th></tr></thead><tbody>" +
+    const tags = (s.reasonTags || []).filter(t => t.total > 0);
+    const labelOf = {};
+    (s.reasonTags || []).forEach(t => { labelOf[t.code] = t.label; });
+    $("tag-table").innerHTML = "<thead><tr><th>Reason</th><th>Transformed preferred</th><th>Raw preferred</th>" +
+      "<th>Equally good</th><th>Both poor</th><th>Total</th></tr></thead><tbody>" +
+      (tags.map(t => "<tr><td>" + esc(t.label) + "</td><td>" + t.transformed + "</td><td>" + t.raw + "</td><td>" + t.tie +
+        "</td><td>" + t.neither + "</td><td>" + t.total + "</td></tr>").join("") ||
+        '<tr><td colspan="6">No ticked reasons yet.</td></tr>') + "</tbody>";
+
+    $("reason-table").innerHTML = "<thead><tr><th>When</th><th>Model</th><th>Task</th><th>Preferred</th><th>Ticked</th><th>Comment</th></tr></thead><tbody>" +
       (s.recentReasons.map(r => "<tr><td>" + esc(new Date(r.at).toLocaleString()) + "</td><td>" + esc(NAMES[r.provider] || r.provider) +
-        "</td><td>" + esc(r.taskCategory) + "</td><td>" + esc(r.preference.toLowerCase()) + "</td><td>" + esc(r.reason) + "</td></tr>").join("") ||
-        '<tr><td colspan="5">No reasons yet.</td></tr>') + "</tbody>";
+        "</td><td>" + esc(r.taskCategory) + "</td><td>" + esc(r.preference.toLowerCase()) + "</td><td>" +
+        esc((r.reasonTags || []).map(c => labelOf[c] || c).join("; ")) + "</td><td>" + esc(r.reason) + "</td></tr>").join("") ||
+        '<tr><td colspan="6">No reasons yet.</td></tr>') + "</tbody>";
   }
 
   async function load() {

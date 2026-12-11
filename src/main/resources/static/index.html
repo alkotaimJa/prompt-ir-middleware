@@ -19,6 +19,16 @@
   </header>
 
   <main>
+    <!-- Shown once the participant is known: how to continue later -->
+    <div class="resume-banner hidden" id="resume-banner" role="note">
+      <div>
+        Your code to continue later: <strong class="code" id="resume-code-shown"></strong>
+        <div class="small muted">If you close this page, open your personal link or enter this code on the start page
+          to continue where you stopped.</div>
+      </div>
+      <button type="button" class="btn secondary" id="copy-link">Copy my link</button>
+    </div>
+
     <!-- Step 1: information & consent -->
     <section id="view-consent" class="narrow hidden">
       <div class="panel">
@@ -58,6 +68,18 @@
           <div class="error" id="consent-error" role="alert"></div>
           <div class="actions"><button class="btn" type="submit">Start the study</button></div>
         </form>
+      </div>
+
+      <div class="panel resume-panel">
+        <h3>Already started?</h3>
+        <p class="muted small">Enter the code you were given to continue where you stopped.</p>
+        <form id="resume-form" class="resume-form" novalidate>
+          <label for="resume-code" class="visually-hidden">Your code</label>
+          <input type="text" id="resume-code" autocomplete="off" autocapitalize="characters" spellcheck="false"
+                 placeholder="e.g. K7PM-Q3XD" maxlength="20">
+          <button class="btn secondary" type="submit">Continue</button>
+        </form>
+        <div class="error" id="resume-error" role="alert"></div>
       </div>
     </section>
 
@@ -133,6 +155,7 @@
 
     <!-- Step 4: compare & vote -->
     <section id="view-compare" class="hidden">
+      <p class="notice hidden" id="pending-note">You left before rating these answers, so here they are again.</p>
       <div class="your-prompt">
         <strong>Your question</strong>
         <blockquote id="shown-prompt"></blockquote>

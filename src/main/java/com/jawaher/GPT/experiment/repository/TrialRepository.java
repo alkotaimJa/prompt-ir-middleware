@@ -23,6 +23,9 @@ public interface TrialRepository extends JpaRepository<Trial, UUID> {
 
     long countByParticipantIdAndEvaluatedAtIsNotNull(UUID participantId);
 
+    /** A trial whose answers were generated but not yet voted on (participant left before voting). */
+    java.util.Optional<Trial> findFirstByParticipantIdAndUsableTrueAndEvaluatedAtIsNullOrderByCreatedAtDesc(UUID participantId);
+
     long countByEvaluatedAtIsNotNull();
 
     @EntityGraph(attributePaths = {"participant"})

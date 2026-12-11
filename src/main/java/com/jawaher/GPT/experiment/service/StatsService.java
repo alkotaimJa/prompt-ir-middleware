@@ -49,7 +49,16 @@ public class StatsService {
                             double avgLatencyMs, double avgResponseChars) {
     }
 
-    public record ReasonView(Instant at, String provider, String taskCategory, String preference, String reason) {
+    public record ReasonView(Instant at, String provider, String taskCategory, String preference,
+                             List<String> reasonTags, String reason) {
+    }
+
+    /**
+     * How often each tick-box reason was chosen, split by the un-blinded outcome. For example
+     * CONCISE under TRANSFORMED = "the transformed answer was preferred because it was more concise".
+     */
+    public record ReasonTagStats(String code, String label, long transformed, long raw, long tie, long neither,
+                                 long total) {
     }
 
     public record StatsView(long participants, long trials, long evaluatedTrials, long votes,
@@ -64,7 +73,8 @@ public class StatsService {
                             Map<String, PreferenceStats> ownByCategory,
                             Map<String, Long> bestModelCounts,
                             List<CallStats> calls,
-                            List<ReasonView> recentReasons) {
+                            List<ReasonView> recentReasons,
+                            List<ReasonTagStats> reasonTags) {
     }
 
     @Transactional(readOnly = true)
@@ -112,14 +122,34 @@ public class StatsService {
                 .sorted(Comparator.comparing(Vote::getCreatedAt).reversed())
                 .limit(100)
                 .map(v -> new ReasonView(v.getCreatedAt(), v.getProvider(), v.getTrial().getTaskCategory(),
-                        v.getPreference().name(), v.getReason()))
+                        v.getPreference().name(), v.reasonTagList(), v.getReason()))
                 .toList();
 
         return new StatsView(participants.count(), trials.count(), trials.countByEvaluatedAtIsNotNull(),
                 all.size(), summarise(all), byProvider, byCategory, byContext, bySet,
                 group(seededVotes, Vote::getProvider), group(seededVotes, seededKey),
                 group(ownVotes, Vote::getProvider), group(ownVotes, category),
-                best, calls, reasons);
+                best, calls, reasons, reasonTagStats(all));
+    }
+
+    static List<ReasonTagStats> reasonTagStats(List<Vote> all) {
+        Map<String, Map<Preference, Long>> counts = new HashMap<>();
+        for (Vote v : all) {
+            for (String tag : v.reasonTagList()) {
+                counts.computeIfAbsent(tag, k -> new EnumMap<>(Preference.class))
+                        .merge(v.getPreference(), 1L, Long::sum);
+            }
+        }
+        List<ReasonTagStats> out = new ArrayList<>();
+        ReasonCatalog.labels().forEach((code, label) -> {
+            Map<Preference, Long> c = counts.getOrDefault(code, Map.of());
+            long tr = c.getOrDefault(Preference.TRANSFORMED, 0L);
+            long raw = c.getOrDefault(Preference.RAW, 0L);
+            long tie = c.getOrDefault(Preference.TIE, 0L);
+            long neither = c.getOrDefault(Preference.NEITHER, 0L);
+            out.add(new ReasonTagStats(code, label, tr, raw, tie, neither, tr + raw + tie + neither));
+        });
+        return out;
     }
 
     private static Map<String, PreferenceStats> group(List<Vote> all, Function<Vote, String> key) {

@@ -25,6 +25,7 @@
 
   let study = null;
   let participantId = store.get("participantId");
+  let resumeCode = null;
   let category = null;
   let trial = null;
   let pending = null; // { text, contextToken, options, requiredIndex, seededPromptId }
@@ -63,18 +64,73 @@
     p.classList.remove("hidden");
   }
 
-  // Asks the server what comes next: a fixed question, the participant's own question, or the end.
+  // ── Resume code: progress lives on the server, so the participant can come back
+  //    after closing the browser, on another device, or in a browser without local storage.
+  function personalLink() {
+    return location.origin + location.pathname + "?r=" + encodeURIComponent(resumeCode);
+  }
+
+  function setParticipant(pv) {
+    participantId = pv.participantId;
+    store.set("participantId", participantId);
+    if (pv.resumeCode) {
+      resumeCode = pv.resumeCode;
+      store.set("resumeCode", resumeCode);
+      $("resume-code-shown").textContent = resumeCode;
+      $("resume-banner").classList.remove("hidden");
+      // Keep the code in the address bar so a bookmark or reload continues the study.
+      try { history.replaceState(null, "", "?r=" + encodeURIComponent(resumeCode)); } catch (e) { /* ignore */ }
+    }
+    setProgress(pv);
+  }
+
+  function forgetParticipant() {
+    store.del("participantId");
+    store.del("resumeCode");
+    participantId = null;
+    resumeCode = null;
+    $("resume-banner").classList.add("hidden");
+    try { history.replaceState(null, "", location.pathname); } catch (e) { /* ignore */ }
+  }
+
+  $("copy-link").addEventListener("click", async () => {
+    const btn = $("copy-link");
+    try {
+      await navigator.clipboard.writeText(personalLink());
+      btn.textContent = "Link copied";
+    } catch (e) {
+      btn.textContent = personalLink();
+    }
+    setTimeout(() => { btn.textContent = "Copy my link"; }, 4000);
+  });
+
+  async function resumeWith(code) {
+    const pv = await api("POST", "/api/participants/resume", { code });
+    setParticipant(pv);
+    await nextTask();
+  }
+
+  $("resume-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    $("resume-error").textContent = "";
+    const code = $("resume-code").value.trim();
+    if (!code) { $("resume-error").textContent = "Enter your code."; return; }
+    try { await resumeWith(code); } catch (err) { $("resume-error").textContent = err.message; }
+  });
+
+  // Asks the server what comes next: unrated answers, a fixed question, the participant's own question, or the end.
   async function nextTask() {
     try {
       const n = await api("GET", "/api/participants/" + participantId + "/next");
       setProgress(n.progress);
+      if (n.kind === "pending") { trial = n.pendingTrial; renderTrial(true); return; }
       if (n.kind === "seeded") { openSeeded(n.seeded); return; }
       if (n.kind === "own") { seededTask = null; openPrompt(); return; }
       $("done-text").textContent = "You have answered all the questions in this study. Thank you for taking part!";
       $("again").classList.add("hidden");
       show("done");
     } catch (err) {
-      if (err.status === 404) { store.del("participantId"); participantId = null; show("consent"); return; }
+      if (err.status === 404) { forgetParticipant(); show("consent"); return; }
       $("fatal-text").textContent = err.message;
       show("error");
     }
@@ -121,9 +177,7 @@
         llmFamiliarity: fam ? Number(fam) : null,
         accessCode: $("access").value || null
       });
-      participantId = p.participantId;
-      store.set("participantId", participantId);
-      setProgress(p);
+      setParticipant(p);
       nextTask();
     } catch (err) {
       $("consent-error").textContent = err.message;
@@ -165,7 +219,7 @@
   }
 
   function promptError(text, message, status) {
-    if (status === 404) { store.del("participantId"); participantId = null; }
+    if (status === 404) { forgetParticipant(); }
     show("prompt");
     $("prompt").value = text;
     $("prompt-error").textContent = message;
@@ -249,7 +303,7 @@
         seededPromptId: pending.seededPromptId
       });
       if (!trial.anyVotable) { show("noresult"); return; }
-      renderTrial();
+      renderTrial(false);
     } catch (err) {
       if (pending.seededPromptId) { show("seeded"); $("seeded-error").textContent = err.message; return; }
       promptError(pending.text, err.message, err.status);
@@ -273,7 +327,29 @@
     return el;
   }
 
-  function renderTrial() {
+  // Tick-box reasons for the chosen option, plus free text (required only for "Other").
+  function renderReasons(slot, choice) {
+    const box = $("reasons-" + slot);
+    const opts = (study.reasonOptions && study.reasonOptions[choice]) || [];
+    const title = choice === "A_BETTER" ? "Why is A better? Tick all that apply."
+      : choice === "B_BETTER" ? "Why is B better? Tick all that apply."
+      : choice === "BOTH_GOOD" ? "Why are they equally good? Tick all that apply."
+      : "What is wrong with both? Tick all that apply.";
+    box.innerHTML = '<p class="reasons-title">' + title + '</p><div class="reason-grid">' +
+      opts.map((o, i) => '<label class="check"><input type="checkbox" name="tag-' + slot + '" value="' + o.code + '" id="tag-' +
+        slot + "-" + i + '"> ' + window.escapeHtml(o.label) + "</label>").join("") + "</div>" +
+      '<label for="reason-' + slot + '" id="reason-label-' + slot + '">Anything to add? (optional)</label>' +
+      '<textarea class="reason" id="reason-' + slot + '" maxlength="5000"></textarea>';
+    box.classList.remove("hidden");
+    box.onchange = () => {
+      const other = box.querySelector('input[value="OTHER"]');
+      $("reason-label-" + slot).textContent = other && other.checked
+        ? "Please describe the other reason" : "Anything to add? (optional)";
+    };
+  }
+
+  function renderTrial(pendingAgain) {
+    $("pending-note").classList.toggle("hidden", !pendingAgain);
     $("shown-prompt").textContent = trial.prompt;
     const sc = $("shown-context");
     if (trial.selectedContext) { sc.textContent = "Context you added: " + trial.selectedContext; sc.classList.remove("hidden"); }
@@ -299,9 +375,9 @@
           '<div class="seg">' + CHOICES.map(([val, label], i) =>
             '<input type="radio" id="' + name + "-" + i + '" name="' + name + '" value="' + val + '">' +
             '<label for="' + name + "-" + i + '">' + label + "</label>").join("") + "</div></fieldset>" +
-          '<label for="reason-' + m.slot + '">Why? A few words is enough</label>' +
-          '<textarea class="reason" id="reason-' + m.slot + '" maxlength="5000" ' +
-          'placeholder="e.g. clearer structure, more accurate, too long, missed part of the question"></textarea>';
+          '<div class="reasons hidden" id="reasons-' + m.slot + '"></div>';
+        v.querySelectorAll('input[name="' + name + '"]').forEach(r =>
+          r.addEventListener("change", () => renderReasons(m.slot, r.value)));
         sec.appendChild(v);
       }
       wrap.appendChild(sec);
@@ -330,14 +406,19 @@
     const votes = [];
     for (const m of trial.models.filter(x => x.votable)) {
       const picked = document.querySelector('input[name="vote-' + m.slot + '"]:checked');
-      const reason = $("reason-" + m.slot).value.trim();
       if (!picked) { err.textContent = "Choose an option for " + m.modelLabel + "."; return; }
-      if (reason.length < minReason) {
-        err.textContent = "Add a short reason for " + m.modelLabel + ".";
+      const reason = $("reason-" + m.slot).value.trim();
+      const tags = Array.from(document.querySelectorAll('input[name="tag-' + m.slot + '"]:checked')).map(x => x.value);
+      if (tags.length === 0 && reason.length < minReason) {
+        err.textContent = "Tick at least one reason for " + m.modelLabel + ".";
+        return;
+      }
+      if (tags.includes("OTHER") && reason.length < minReason) {
+        err.textContent = "You ticked \u201cOther\u201d for " + m.modelLabel + ": please describe the reason.";
         $("reason-" + m.slot).focus();
         return;
       }
-      votes.push({ slot: m.slot, choice: picked.value, reason });
+      votes.push({ slot: m.slot, choice: picked.value, reason, reasonTags: tags });
     }
     const best = document.querySelector('input[name="best"]:checked');
     if (!best) { err.textContent = "Choose the best model overall."; return; }
@@ -371,14 +452,28 @@
       $("prompt").maxLength = study.maxPromptChars;
       if (study.accessCodeRequired) $("access-wrap").classList.remove("hidden");
       renderCategories();
+      // 1) Personal link (?r=CODE): works even when this browser has no stored progress.
+      const urlCode = new URLSearchParams(location.search).get("r");
+      if (urlCode) {
+        try {
+          await resumeWith(urlCode);
+          return;
+        } catch (e) {
+          forgetParticipant();
+          $("resume-code").value = urlCode;
+          $("resume-error").textContent = e.message;
+          show("consent");
+          return;
+        }
+      }
+      // 2) Progress stored in this browser.
       if (participantId) {
         try {
-          await api("GET", "/api/participants/" + participantId);
+          setParticipant(await api("GET", "/api/participants/" + participantId));
           await nextTask();
           return;
         } catch (e) {
-          store.del("participantId");
-          participantId = null;
+          forgetParticipant();
         }
       }
       show("consent");
