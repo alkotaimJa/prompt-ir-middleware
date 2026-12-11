@@ -33,7 +33,7 @@ public class CsvExportService {
     @Transactional(readOnly = true)
     public String votesCsv() {
         StringBuilder sb = new StringBuilder();
-        row(sb, "vote_id", "voted_at", "trial_set", "seeded_prompt_id", "trial_id", "trial_created_at", "participant_id", "participant_background",
+        row(sb, "vote_id", "voted_at", "trial_set", "seeded_prompt_id", "trial_id", "trial_created_at", "participant_id", "participant_background", "participant_programming",
                 "participant_llm_familiarity", "task_category", "provider", "model", "raw_prompt",
                 "transformed_system_prompt", "transformed_user_prompt", "raw_response", "transformed_response",
                 "raw_shown_as", "choice", "preference", "reason_tags", "reason", "raw_latency_ms", "transformed_latency_ms",
@@ -44,7 +44,7 @@ public class CsvExportService {
             Participant p = t.getParticipant();
             LlmResponse raw = find(t, v.getProvider(), PromptCondition.RAW);
             LlmResponse tr = find(t, v.getProvider(), PromptCondition.TRANSFORMED);
-            row(sb, v.getId(), v.getCreatedAt(), t.isSeeded() ? "seeded" : "own", t.getSeededPromptId(), t.getId(), t.getCreatedAt(), p.getId(), p.getBackground(),
+            row(sb, v.getId(), v.getCreatedAt(), t.isSeeded() ? "seeded" : "own", t.getSeededPromptId(), t.getId(), t.getCreatedAt(), p.getId(), p.getBackground(), p.getProgrammingExperience(),
                     p.getLlmFamiliarity(), t.getTaskCategory(), v.getProvider(), raw == null ? null : raw.getModel(),
                     t.getRawPrompt(),
                     tr == null ? null : tr.getSystemPrompt(), tr == null ? null : tr.getUserPrompt(),

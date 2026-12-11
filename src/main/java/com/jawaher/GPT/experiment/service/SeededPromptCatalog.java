@@ -26,8 +26,15 @@ import java.util.*;
 @Component
 public class SeededPromptCatalog {
 
+    /**
+     * programmersOnly: shown only to participants who report programming experience.
+     * retired: no longer offered (kept so earlier trials still resolve); participants who already
+     * rated a retired prompt get no further fixed prompts, so returning people are not sent
+     * through a second fixed set.
+     */
     public record SeededPrompt(String id, String category, String prompt,
-                               List<String> contextOptions, int requiredContextIndex) {
+                               List<String> contextOptions, int requiredContextIndex,
+                               boolean programmersOnly, boolean retired) {
         public String requiredContext() {
             return contextOptions.get(requiredContextIndex);
         }
@@ -77,9 +84,29 @@ public class SeededPromptCatalog {
         return Optional.ofNullable(id == null ? null : byId.get(id));
     }
 
-    /** Per-participant random but stable order, so fatigue does not always hit the same prompt. */
-    public List<SeededPrompt> orderFor(UUID participantId) {
-        List<SeededPrompt> order = new ArrayList<>(prompts);
+    /** Prompts currently offered to new participants (not retired). */
+    public List<SeededPrompt> active() {
+        return prompts.stream().filter(p -> !p.retired()).toList();
+    }
+
+    /** Whether this participant may be given this prompt. */
+    public boolean offeredTo(SeededPrompt p, boolean programmer) {
+        return !p.retired() && (!p.programmersOnly() || programmer);
+    }
+
+    /**
+     * The fixed prompts for one participant, in a random but stable order (so fatigue does not always
+     * hit the same prompt). A participant who already rated a retired prompt keeps only the retired
+     * prompts they rated, i.e. gets no new fixed prompts.
+     */
+    public List<SeededPrompt> setFor(UUID participantId, boolean programmer, Collection<String> evaluatedIds) {
+        List<SeededPrompt> oldDone = prompts.stream()
+                .filter(p -> p.retired() && evaluatedIds.contains(p.id()))
+                .toList();
+        if (!oldDone.isEmpty()) {
+            return oldDone;
+        }
+        List<SeededPrompt> order = new ArrayList<>(prompts.stream().filter(p -> offeredTo(p, programmer)).toList());
         Collections.shuffle(order, new Random(participantId.getMostSignificantBits() ^ participantId.getLeastSignificantBits()));
         return order;
     }

@@ -32,6 +32,10 @@ public class Participant {
     @Column(nullable = false)
     private boolean consentGiven;
 
+    /** Self-reported programming experience: NONE, SOME or REGULAR; null for participants registered before it was asked. */
+    @Column(length = 12)
+    private String programmingExperience;
+
     /** Short code (e.g. K7PM-Q3XD) to continue the study later; null for participants created before it existed. */
     @Column(length = 12, unique = true)
     private String resumeCode;
@@ -55,6 +59,14 @@ public class Participant {
     public Integer getLlmFamiliarity() { return llmFamiliarity; }
     public boolean isConsentGiven() { return consentGiven; }
     public String getResumeCode() { return resumeCode; }
+    public String getProgrammingExperience() { return programmingExperience; }
+
+    public void setProgrammingExperience(String programmingExperience) { this.programmingExperience = programmingExperience; }
+
+    /** Some or regular programming experience: may be given the programming fixed question. */
+    public boolean isProgrammer() {
+        return "SOME".equals(programmingExperience) || "REGULAR".equals(programmingExperience);
+    }
 
     public void setResumeCode(String resumeCode) { this.resumeCode = resumeCode; }
 }

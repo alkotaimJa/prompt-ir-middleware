@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jawaher.GPT.experiment.ExperimentProperties;
 import org.junit.jupiter.api.Test;
 
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -14,19 +15,31 @@ class SeededPromptCatalogTest {
     private final SeededPromptCatalog catalog = new SeededPromptCatalog(new ExperimentProperties(), new ObjectMapper());
 
     @Test
-    void oneFixedPromptPerCategoryWithValidDesignatedContext() {
-        assertThat(catalog.all()).hasSize(5);
-        assertThat(catalog.all().stream().map(SeededPromptCatalog.SeededPrompt::category).collect(Collectors.toSet()))
+    void oneActiveFixedPromptPerCategoryWithValidDesignatedContext() {
+        assertThat(catalog.all()).hasSize(10);
+        assertThat(catalog.active()).hasSize(5);
+        assertThat(catalog.active().stream().map(SeededPromptCatalog.SeededPrompt::category).collect(Collectors.toSet()))
                 .containsExactlyInAnyOrder("Factual QA", "Analytical explanation", "Instruction following",
                         "Comparative reasoning", "Coding");
+        assertThat(catalog.active().stream().filter(SeededPromptCatalog.SeededPrompt::programmersOnly)
+                .map(SeededPromptCatalog.SeededPrompt::category).toList()).containsExactly("Coding");
         catalog.all().forEach(p -> assertThat(p.contextOptions()).contains(p.requiredContext()));
     }
 
     @Test
-    void orderIsStablePerParticipant() {
+    void setIsStablePerParticipantAndDependsOnProgramming() {
         UUID id = UUID.randomUUID();
-        assertThat(catalog.orderFor(id)).isEqualTo(catalog.orderFor(id));
-        assertThat(catalog.orderFor(id)).containsExactlyInAnyOrderElementsOf(catalog.all());
+        assertThat(catalog.setFor(id, true, Set.of())).isEqualTo(catalog.setFor(id, true, Set.of()));
+        assertThat(catalog.setFor(id, true, Set.of())).containsExactlyInAnyOrderElementsOf(catalog.active());
+        assertThat(catalog.setFor(id, false, Set.of())).hasSize(4)
+                .noneMatch(SeededPromptCatalog.SeededPrompt::programmersOnly);
+    }
+
+    @Test
+    void participantWhoRatedAnOldPromptGetsNoNewOnes() {
+        UUID id = UUID.randomUUID();
+        assertThat(catalog.setFor(id, true, Set.of("S1", "S3")))
+                .extracting(SeededPromptCatalog.SeededPrompt::id).containsExactlyInAnyOrder("S1", "S3");
     }
 
     @Test
