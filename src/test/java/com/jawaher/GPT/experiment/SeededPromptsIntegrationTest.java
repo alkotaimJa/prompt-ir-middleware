@@ -48,8 +48,13 @@ class SeededPromptsIntegrationTest {
     }
 
     private String register() throws Exception {
+        return register("NONE");
+    }
+
+    private String register(String programming) throws Exception {
         return body(mvc.perform(post("/api/participants").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"consent\":true}"))).get("participantId").asText();
+                .content("{\"consent\":true,\"programmingExperience\":\"" + programming + "\"}")))
+                .get("participantId").asText();
     }
 
     private JsonNode next(String pid) throws Exception {
@@ -101,7 +106,8 @@ class SeededPromptsIntegrationTest {
         JsonNode n1 = next(pid);
         assertThat(n1.get("kind").asText()).isEqualTo("seeded");
         assertThat(n1.get("seeded").get("position").asInt()).isEqualTo(1);
-        assertThat(n1.get("seeded").get("total").asInt()).isEqualTo(5);
+        // Non-programmer: the four general fixed questions, not the programming one.
+        assertThat(n1.get("seeded").get("total").asInt()).isEqualTo(4);
         String sid = n1.get("seeded").get("id").asText();
 
         // 2) Fixed context options with a designated choice; a different choice is rejected.
@@ -179,6 +185,23 @@ class SeededPromptsIntegrationTest {
         }
         JsonNode last = next(pid);
         assertThat(last.get("kind").asText()).isEqualTo("done");
-        assertThat(last.get("progress").get("seededDone").asInt()).isEqualTo(5);
+        assertThat(last.get("progress").get("seededDone").asInt()).isEqualTo(4);
+    }
+
+    @Test
+    void programmingQuestionOnlyForProgrammers() throws Exception {
+        String programmer = register("SOME");
+        assertThat(next(programmer).get("progress").get("seededTotal").asInt()).isEqualTo(5);
+
+        String nonProgrammer = register("NONE");
+        assertThat(next(nonProgrammer).get("progress").get("seededTotal").asInt()).isEqualTo(4);
+        start(nonProgrammer, "S10", null, -1).andExpect(status().isBadRequest());
+        // Retired (old) fixed questions are not offered any more.
+        start(nonProgrammer, "S1", null, -1).andExpect(status().isBadRequest());
+        start(programmer, "S10", null, -1).andExpect(status().isOk());
+
+        mvc.perform(post("/api/participants").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"consent\":true,\"programmingExperience\":\"EXPERT\"}"))
+                .andExpect(status().isBadRequest());
     }
 }

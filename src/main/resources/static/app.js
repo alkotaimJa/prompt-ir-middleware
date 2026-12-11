@@ -169,10 +169,16 @@
       $("consent-error").textContent = "Tick the box to confirm you agree to take part.";
       return;
     }
+    if (!$("programming").value) {
+      $("consent-error").textContent = "Tell us whether you have programming experience.";
+      $("programming").focus();
+      return;
+    }
     try {
       const fam = $("familiarity").value;
       const p = await api("POST", "/api/participants", {
         consent: true,
+        programmingExperience: $("programming").value,
         background: $("background").value || null,
         llmFamiliarity: fam ? Number(fam) : null,
         accessCode: $("access").value || null

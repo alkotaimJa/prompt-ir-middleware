@@ -104,10 +104,10 @@ public class ExperimentService {
         }
         Participant p = new Participant(
                 trimToNull(req.alias()), trimToNull(req.background()), req.llmFamiliarity(), true);
+        p.setProgrammingExperience(trimToNull(req.programmingExperience()));
         p.setResumeCode(newResumeCode());
         p = participants.save(p);
-        return new ParticipantView(p.getId(), 0, 0, props.getMaxTrialsPerParticipant(), 0, seededPrompts.all().size(),
-                p.getResumeCode());
+        return progress(p);
     }
 
     @Transactional
@@ -135,12 +135,14 @@ public class ExperimentService {
 
     private ParticipantView progress(Participant p) {
         UUID id = p.getId();
+        Set<String> done = new HashSet<>(trials.findEvaluatedSeededIds(id));
+        List<SeededPromptCatalog.SeededPrompt> set = seededPrompts.setFor(id, p.isProgrammer(), done);
         return new ParticipantView(id,
                 trials.countByParticipantIdAndUsableTrueAndSeededPromptIdIsNull(id),
                 trials.countByParticipantIdAndEvaluatedAtIsNotNull(id),
                 props.getMaxTrialsPerParticipant(),
-                trials.findEvaluatedSeededIds(id).size(),
-                seededPrompts.all().size(),
+                (int) set.stream().filter(s -> done.contains(s.id())).count(),
+                set.size(),
                 p.getResumeCode());
     }
 
@@ -186,11 +188,11 @@ public class ExperimentService {
         }
 
         Set<String> done = new HashSet<>(trials.findEvaluatedSeededIds(id));
-        List<SeededPromptCatalog.SeededPrompt> order = seededPrompts.orderFor(id);
+        List<SeededPromptCatalog.SeededPrompt> order = seededPrompts.setFor(id, participant.isProgrammer(), done);
         SeededPromptCatalog.SeededPrompt nextSeeded = order.stream().filter(s -> !done.contains(s.id())).findFirst().orElse(null);
         boolean ownAvailable = pv.trialsStarted() < pv.maxTrials();
-        if (nextSeeded != null && (done.size() <= pv.trialsStarted() || !ownAvailable)) {
-            int position = done.size() + 1;
+        if (nextSeeded != null && (pv.seededDone() <= pv.trialsStarted() || !ownAvailable)) {
+            int position = pv.seededDone() + 1;
             return new NextTaskView("seeded", new SeededTask(nextSeeded.id(), nextSeeded.category(), nextSeeded.prompt(),
                     position, order.size()), pv, null);
         }
@@ -235,6 +237,9 @@ public class ExperimentService {
         if (req.seededPromptId() != null && !req.seededPromptId().isBlank()) {
             seeded = seededPrompts.find(req.seededPromptId())
                     .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Unknown fixed question."));
+            if (!seededPrompts.offeredTo(seeded, participant.isProgrammer())) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "This fixed question is not available to you.");
+            }
             if (trials.findEvaluatedSeededIds(participant.getId()).contains(seeded.id())) {
                 throw new ApiException(HttpStatus.CONFLICT, "You have already answered this fixed question.");
             }

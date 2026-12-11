@@ -6,6 +6,7 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 import com.jawaher.GPT.experiment.service.ReasonCatalog;
@@ -27,7 +28,8 @@ public final class Dtos {
             @Size(max = 60) String background,
             @Min(1) @Max(5) Integer llmFamiliarity,
             boolean consent,
-            @Size(max = 100) String accessCode) {
+            @Size(max = 100) String accessCode,
+            @Pattern(regexp = "NONE|SOME|REGULAR", message = "Invalid programming experience.") String programmingExperience) {
     }
 
     /**

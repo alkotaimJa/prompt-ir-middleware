@@ -8,7 +8,8 @@
       "I am a software engineer comparing them for a real project.",
       "I am preparing for an exam and need precise definitions."
     ],
-    "requiredContextIndex": 2
+    "requiredContextIndex": 2,
+    "retired": true
   },
   {
     "id": "S2",
@@ -19,7 +20,8 @@
       "I debug APIs at work and want practical detail.",
       "I need a quick overview for a presentation."
     ],
-    "requiredContextIndex": 0
+    "requiredContextIndex": 0,
+    "retired": true
   },
   {
     "id": "S3",
@@ -30,7 +32,8 @@
       "I am new to APIs.",
       "I need this for a technical design document."
     ],
-    "requiredContextIndex": 0
+    "requiredContextIndex": 0,
+    "retired": true
   },
   {
     "id": "S4",
@@ -41,7 +44,8 @@
       "I am new to both and need the basics.",
       "I need a short answer for a quick decision."
     ],
-    "requiredContextIndex": 0
+    "requiredContextIndex": 0,
+    "retired": true
   },
   {
     "id": "S5",
@@ -52,6 +56,63 @@
       "I need production-quality code with input validation.",
       "I want to understand the algorithm, not just the code."
     ],
-    "requiredContextIndex": 1
+    "requiredContextIndex": 1,
+    "retired": true
+  },
+  {
+    "id": "S6",
+    "category": "Factual QA",
+    "prompt": "What is the difference between weather and climate?",
+    "contextOptions": [
+      "I'm helping my child with homework.",
+      "I want to understand news about climate change.",
+      "I need precise definitions for an exam."
+    ],
+    "requiredContextIndex": 0
+  },
+  {
+    "id": "S7",
+    "category": "Analytical explanation",
+    "prompt": "Explain why plane tickets get more expensive closer to the travel date.",
+    "contextOptions": [
+      "I'm planning a family trip and want to save money.",
+      "I'm just curious how airlines set prices.",
+      "I need a short explanation for a class presentation."
+    ],
+    "requiredContextIndex": 0
+  },
+  {
+    "id": "S8",
+    "category": "Instruction following",
+    "prompt": "Give me tips to save money on groceries in exactly 5 bullet points.",
+    "contextOptions": [
+      "I'm a university student on a tight budget.",
+      "I shop for a family of five.",
+      "I'm writing a short post for a community group."
+    ],
+    "requiredContextIndex": 0
+  },
+  {
+    "id": "S9",
+    "category": "Comparative reasoning",
+    "prompt": "Compare learning a language with an app versus taking a class.",
+    "contextOptions": [
+      "I'm a busy working adult with little free time.",
+      "I'm a complete beginner.",
+      "I need to be fluent for a job abroad within a year."
+    ],
+    "requiredContextIndex": 0
+  },
+  {
+    "id": "S10",
+    "category": "Coding",
+    "prompt": "Write a Python function that counts how many times each word appears in a sentence.",
+    "contextOptions": [
+      "I'm learning Python and know only the basics.",
+      "It should ignore capital letters and punctuation.",
+      "I want to understand how it works, step by step."
+    ],
+    "requiredContextIndex": 0,
+    "programmersOnly": true
   }
 ]
