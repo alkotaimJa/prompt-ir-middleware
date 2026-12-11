@@ -32,6 +32,10 @@ public class Participant {
     @Column(nullable = false)
     private boolean consentGiven;
 
+    /** Short code (e.g. K7PM-Q3XD) to continue the study later; null for participants created before it existed. */
+    @Column(length = 12, unique = true)
+    private String resumeCode;
+
     protected Participant() {
     }
 
@@ -50,4 +54,7 @@ public class Participant {
     public String getBackground() { return background; }
     public Integer getLlmFamiliarity() { return llmFamiliarity; }
     public boolean isConsentGiven() { return consentGiven; }
+    public String getResumeCode() { return resumeCode; }
+
+    public void setResumeCode(String resumeCode) { this.resumeCode = resumeCode; }
 }

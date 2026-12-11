@@ -89,7 +89,8 @@ public class ExperimentService {
 
     public StudyInfo studyInfo() {
         return new StudyInfo(!isBlank(props.getAccessCode()), TASK_CATEGORIES,
-                props.getMaxPromptChars(), props.getMinReasonChars(), props.isContextStepEnabled(), props.isMockLlm());
+                props.getMaxPromptChars(), props.getMinReasonChars(), props.isContextStepEnabled(), props.isMockLlm(),
+                ReasonCatalog.byChoice());
     }
 
     @Transactional
@@ -101,25 +102,65 @@ public class ExperimentService {
                 && !props.getAccessCode().trim().equals(req.accessCode() == null ? "" : req.accessCode().trim())) {
             throw new ApiException(HttpStatus.FORBIDDEN, "Invalid access code.");
         }
-        Participant p = participants.save(new Participant(
-                trimToNull(req.alias()), trimToNull(req.background()), req.llmFamiliarity(), true));
-        return new ParticipantView(p.getId(), 0, 0, props.getMaxTrialsPerParticipant(), 0, seededPrompts.all().size());
+        Participant p = new Participant(
+                trimToNull(req.alias()), trimToNull(req.background()), req.llmFamiliarity(), true);
+        p.setResumeCode(newResumeCode());
+        p = participants.save(p);
+        return new ParticipantView(p.getId(), 0, 0, props.getMaxTrialsPerParticipant(), 0, seededPrompts.all().size(),
+                p.getResumeCode());
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public ParticipantView participant(UUID id) {
         Participant p = participants.findById(id)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Unknown participant."));
-        return progress(p.getId());
+        return progress(ensureResumeCode(p));
     }
 
-    private ParticipantView progress(UUID id) {
+    /**
+     * Continues the study with a resume code, so progress is kept on the server and
+     * does not depend on the browser's local storage.
+     */
+    @Transactional
+    public ParticipantView resume(ResumeRequest req, String clientIp) {
+        if (!rateLimiter.tryAcquire("resume:" + clientIp)) {
+            throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "Too many attempts. Please try again later.");
+        }
+        String code = ResumeCodes.normalise(req.code());
+        Participant p = (code == null ? Optional.<Participant>empty() : participants.findByResumeCode(code))
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND,
+                        "No participant found with that code. Check it, or start the study as a new participant."));
+        return progress(p);
+    }
+
+    private ParticipantView progress(Participant p) {
+        UUID id = p.getId();
         return new ParticipantView(id,
                 trials.countByParticipantIdAndUsableTrueAndSeededPromptIdIsNull(id),
                 trials.countByParticipantIdAndEvaluatedAtIsNotNull(id),
                 props.getMaxTrialsPerParticipant(),
                 trials.findEvaluatedSeededIds(id).size(),
-                seededPrompts.all().size());
+                seededPrompts.all().size(),
+                p.getResumeCode());
+    }
+
+    /** Participants registered before resume codes existed get one the next time they load the page. */
+    private Participant ensureResumeCode(Participant p) {
+        if (p.getResumeCode() == null) {
+            p.setResumeCode(newResumeCode());
+            participants.save(p);
+        }
+        return p;
+    }
+
+    private String newResumeCode() {
+        for (int i = 0; i < 20; i++) {
+            String code = ResumeCodes.generate();
+            if (!participants.existsByResumeCode(code)) {
+                return code;
+            }
+        }
+        throw new IllegalStateException("Could not generate a unique resume code");
     }
 
     /**
@@ -129,10 +170,21 @@ public class ExperimentService {
      * fatigue does not always fall on the same prompt. Fixed prompts do not count
      * against the own-question limit.
      */
-    @Transactional(readOnly = true)
+    @Transactional
     public NextTaskView next(UUID id) {
-        participants.findById(id).orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Unknown participant."));
-        ParticipantView pv = progress(id);
+        Participant participant = participants.findById(id)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Unknown participant."));
+        ParticipantView pv = progress(ensureResumeCode(participant));
+
+        // Answers already generated but not rated (the participant left before voting): show them again
+        // instead of generating new ones, which would cost API calls and repeat a fixed question.
+        Optional<Trial> pending = trials.findFirstByParticipantIdAndUsableTrueAndEvaluatedAtIsNullOrderByCreatedAtDesc(id);
+        if (pending.isPresent()) {
+            Trial t = pending.get();
+            List<String> order = Arrays.asList(t.getProviderDisplayOrder().split(","));
+            return new NextTaskView("pending", null, pv, toView(t, order, pv.trialsStarted()));
+        }
+
         Set<String> done = new HashSet<>(trials.findEvaluatedSeededIds(id));
         List<SeededPromptCatalog.SeededPrompt> order = seededPrompts.orderFor(id);
         SeededPromptCatalog.SeededPrompt nextSeeded = order.stream().filter(s -> !done.contains(s.id())).findFirst().orElse(null);
@@ -140,12 +192,12 @@ public class ExperimentService {
         if (nextSeeded != null && (done.size() <= pv.trialsStarted() || !ownAvailable)) {
             int position = done.size() + 1;
             return new NextTaskView("seeded", new SeededTask(nextSeeded.id(), nextSeeded.category(), nextSeeded.prompt(),
-                    position, order.size()), pv);
+                    position, order.size()), pv, null);
         }
         if (ownAvailable) {
-            return new NextTaskView("own", null, pv);
+            return new NextTaskView("own", null, pv, null);
         }
-        return new NextTaskView("done", null, pv);
+        return new NextTaskView("done", null, pv, null);
     }
 
     // ── Clarifying context (optional step before a trial) ──────────────────
@@ -398,12 +450,19 @@ public class ExperimentService {
                 throw new ApiException(HttpStatus.BAD_REQUEST, "Please vote for Model " + slot + ".");
             }
             String reason = v.reason() == null ? "" : v.reason().strip();
-            if (reason.length() < props.getMinReasonChars()) {
+            List<String> tags = ReasonCatalog.validate(v.choice(), v.reasonTags(), slot);
+            // At least one ticked reason, or a short free-text reason; "Other" always needs the text.
+            if (tags.isEmpty() && reason.length() < props.getMinReasonChars()) {
                 throw new ApiException(HttpStatus.BAD_REQUEST,
-                        "Please briefly explain your choice for Model " + slot + ".");
+                        "Please tick at least one reason for Model " + slot + ".");
+            }
+            if (tags.contains(ReasonCatalog.OTHER) && reason.length() < props.getMinReasonChars()) {
+                throw new ApiException(HttpStatus.BAD_REQUEST,
+                        "You ticked \"Other\" for Model " + slot + ": please describe the reason.");
             }
             boolean rawIsA = a.getCondition() == PromptCondition.RAW;
-            trial.addVote(new Vote(trial, provider, v.choice(), Preference.resolve(v.choice(), rawIsA), reason));
+            trial.addVote(new Vote(trial, provider, v.choice(), Preference.resolve(v.choice(), rawIsA),
+                    trimToNull(reason), tags));
             recorded++;
         }
 

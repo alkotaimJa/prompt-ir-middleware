@@ -8,7 +8,10 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
+import com.jawaher.GPT.experiment.service.ReasonCatalog;
+
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /** Request/response payloads of the experiment API. */
@@ -27,9 +30,15 @@ public final class Dtos {
             @Size(max = 100) String accessCode) {
     }
 
-    /** trialsStarted/maxTrials count the participant's own questions; seeded prompts are tracked separately. */
+    /**
+     * trialsStarted/maxTrials count the participant's own questions; seeded prompts are tracked separately.
+     * resumeCode lets the participant continue later (another browser/device, cleared storage).
+     */
     public record ParticipantView(UUID participantId, long trialsStarted, long trialsEvaluated, int maxTrials,
-                                  int seededDone, int seededTotal) {
+                                  int seededDone, int seededTotal, String resumeCode) {
+    }
+
+    public record ResumeRequest(@NotBlank @Size(max = 20) String code) {
     }
 
     // ── Trials ──────────────────────────────────────────────────────────────
@@ -47,8 +56,11 @@ public final class Dtos {
     public record SeededTask(String id, String category, String prompt, int position, int total) {
     }
 
-    /** What the participant should do next: a fixed prompt, their own question, or nothing (finished). */
-    public record NextTaskView(String kind, SeededTask seeded, ParticipantView progress) {
+    /**
+     * What the participant should do next: "pending" (answers already generated but not yet rated, returned in
+     * pendingTrial), "seeded" (a fixed prompt), "own" (their own question) or "done".
+     */
+    public record NextTaskView(String kind, SeededTask seeded, ParticipantView progress, TrialView pendingTrial) {
     }
 
     /** Clarifying context options; the token identifies them when the trial is started. */
@@ -80,7 +92,9 @@ public final class Dtos {
                             boolean anyVotable, long trialsRemaining, boolean seeded) {
     }
 
-    public record VoteRequest(@Min(1) int slot, @NotNull VoteChoice choice, @Size(max = 5000) String reason) {
+    /** reasonTags: codes ticked from ReasonCatalog for this choice; reason: free text (required for "Other"). */
+    public record VoteRequest(@Min(1) int slot, @NotNull VoteChoice choice, @Size(max = 5000) String reason,
+                              @Size(max = 12) List<String> reasonTags) {
     }
 
     public record EvaluationRequest(
@@ -94,7 +108,9 @@ public final class Dtos {
     public record EvaluationResult(UUID trialId, int votesRecorded, long trialsEvaluated, long trialsRemaining) {
     }
 
+    /** reasonOptions: tick-box reasons per vote choice (A_BETTER, B_BETTER, BOTH_GOOD, BOTH_BAD). */
     public record StudyInfo(boolean accessCodeRequired, List<String> taskCategories, int maxPromptChars,
-                            int minReasonChars, boolean contextStepEnabled, boolean mockMode) {
+                            int minReasonChars, boolean contextStepEnabled, boolean mockMode,
+                            Map<String, List<ReasonCatalog.ReasonOption>> reasonOptions) {
     }
 }

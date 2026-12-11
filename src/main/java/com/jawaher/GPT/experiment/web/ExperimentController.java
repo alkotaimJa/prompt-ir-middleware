@@ -15,11 +15,12 @@ import java.util.UUID;
  * <pre>
  * GET  /api/study                      study configuration (task categories, limits)
  * POST /api/participants               register (consent + optional demographics)
+ * POST /api/participants/resume       continue with a resume code (e.g. K7PM-Q3XD)
  * GET  /api/participants/{id}          progress
- * GET  /api/participants/{id}/next     next task: a fixed (seeded) prompt, an own question, or done
+ * GET  /api/participants/{id}/next     next task: unrated answers, a fixed (seeded) prompt, an own question, or done
  * POST /api/trials/context-options     optional: clarifying context options for a question
  * POST /api/trials                     run raw vs transformed on all providers (blinded)
- * POST /api/trials/{id}/evaluation     submit votes + reasons + best model
+ * POST /api/trials/{id}/evaluation     submit votes + ticked reasons + free-text reasons + best model
  * </pre>
  */
 @RestController
@@ -41,6 +42,11 @@ public class ExperimentController {
     @ResponseStatus(HttpStatus.CREATED)
     public ParticipantView register(@Valid @RequestBody RegisterParticipantRequest req) {
         return service.register(req);
+    }
+
+    @PostMapping("/participants/resume")
+    public ParticipantView resume(@Valid @RequestBody ResumeRequest req, HttpServletRequest http) {
+        return service.resume(req, clientIp(http));
     }
 
     @GetMapping("/participants/{id}")

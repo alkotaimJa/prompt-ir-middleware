@@ -102,15 +102,16 @@ The repository now contains a complete, deployable experiment platform:
 | `participants` | anonymous id, optional background and LLM familiarity, consent |
 | `trials` | raw prompt, Prompt IR (JSON), all compiled/transformed prompts (JSON), pipeline version, task category, context options offered + generator + selected context, shuffled model order, usable flag, best model + reason |
 | `llm_responses` | provider, model, condition (RAW / TRANSFORMED), exact system + user prompt sent, response text, latency, success/error, blinded label A/B |
-| `votes` | provider, what was clicked (A/B/both good/both poor), un-blinded preference (RAW / TRANSFORMED / TIE / NEITHER), participant's reason |
+| `votes` | provider, what was clicked (A/B/both good/both poor), un-blinded preference (RAW / TRANSFORMED / TIE / NEITHER), ticked reasons (`reason_tags`, fixed list per choice, see `ReasonCatalog`), free-text reason (required only for "Other") |
 
 ### API
 
 ```
 GET  /api/study                       study settings
-POST /api/participants                {consent, background?, llmFamiliarity?, accessCode?}
+POST /api/participants                {consent, background?, llmFamiliarity?, accessCode?}  → includes resumeCode
+POST /api/participants/resume         {code}  → continue on any browser/device (also via the link /?r=CODE)
 GET  /api/participants/{id}           progress
-GET  /api/participants/{id}/next      next task: fixed prompt, own question, or done
+GET  /api/participants/{id}/next      next task: pending (unrated answers shown again), fixed prompt, own question, or done
 POST /api/trials/context-options      {participantId, taskCategory, prompt}  → {contextToken, options}
 POST /api/trials                      {participantId, taskCategory, prompt, contextToken?, selectedContextIndex?}  → blinded responses
 POST /api/trials/{id}/evaluation      {participantId, votes:[{slot, choice, reason}], bestSlot, bestReason}

@@ -37,6 +37,10 @@ public class Vote {
     @Column(length = 5_000)
     private String reason;
 
+    /** Comma-separated codes of the ticked reasons (see ReasonCatalog); null for votes before tick boxes existed. */
+    @Column(length = 300)
+    private String reasonTags;
+
     @Column(nullable = false)
     private Instant createdAt;
 
@@ -53,11 +57,22 @@ public class Vote {
         this.createdAt = Instant.now();
     }
 
+    public Vote(Trial trial, String provider, VoteChoice choice, Preference preference, String reason,
+                java.util.List<String> reasonTags) {
+        this(trial, provider, choice, preference, reason);
+        this.reasonTags = reasonTags == null || reasonTags.isEmpty() ? null : String.join(",", reasonTags);
+    }
+
     public UUID getId() { return id; }
     public Trial getTrial() { return trial; }
     public String getProvider() { return provider; }
     public VoteChoice getChoice() { return choice; }
     public Preference getPreference() { return preference; }
     public String getReason() { return reason; }
+    public String getReasonTags() { return reasonTags; }
+
+    public java.util.List<String> reasonTagList() {
+        return reasonTags == null || reasonTags.isBlank() ? java.util.List.of() : java.util.List.of(reasonTags.split(","));
+    }
     public Instant getCreatedAt() { return createdAt; }
 }
