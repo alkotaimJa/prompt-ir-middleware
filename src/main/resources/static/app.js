@@ -93,16 +93,32 @@
     try { history.replaceState(null, "", location.pathname); } catch (e) { /* ignore */ }
   }
 
-  $("copy-link").addEventListener("click", async () => {
-    const btn = $("copy-link");
+  // Copies the resume code (or the personal link) to the clipboard. Where the browser blocks the
+  // clipboard, the button says so instead of showing other text in its place.
+  async function copyToClipboard(btnId, text, label, done) {
+    const btn = $(btnId);
+    let ok = false;
     try {
-      await navigator.clipboard.writeText(personalLink());
-      btn.textContent = "Link copied";
+      await navigator.clipboard.writeText(text);
+      ok = true;
     } catch (e) {
-      btn.textContent = personalLink();
+      // Older or in-app browsers: fall back to a hidden text field.
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      try { ok = document.execCommand("copy"); } catch (e2) { ok = false; }
+      document.body.removeChild(ta);
     }
-    setTimeout(() => { btn.textContent = "Copy my link"; }, 4000);
-  });
+    btn.textContent = ok ? done : "Couldn't copy, please write it down";
+    setTimeout(() => { btn.textContent = label; }, 3000);
+  }
+
+  $("copy-code").addEventListener("click", () => copyToClipboard("copy-code", resumeCode, "Copy code", "Code copied"));
+  $("copy-link").addEventListener("click", () => copyToClipboard("copy-link", personalLink(), "Copy link", "Link copied"));
 
   async function resumeWith(code) {
     const pv = await api("POST", "/api/participants/resume", { code });
