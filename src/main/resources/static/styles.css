@@ -225,3 +225,4 @@ section.block { margin-bottom: 2rem; }
 .reason-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: 0.15rem 1rem; }
 .reason-grid .check { margin: 0.2rem 0; }
 .reasons .hint { margin: 0.25rem 0 0; }
+.resume-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
